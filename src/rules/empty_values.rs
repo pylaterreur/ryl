@@ -8,6 +8,8 @@ use ryl_yaml_parser::{Event, ScalarStyle, Span, SpannedEventReceiver, StructureS
 
 use crate::config::YamlLintConfig;
 use crate::rules::support::mapping_key_walker::Walker;
+use crate::rules::support::punctuation::template_double_curly_end;
+use crate::rules::support::span_utils::marker_byte_offset;
 use crate::text_version::lexical::Kind;
 
 pub const ID: &str = "empty-values";
@@ -69,7 +71,7 @@ pub(crate) fn check_with_analysis(
     input: crate::text_version::Analysis<'_>,
     cfg: Config,
 ) -> Vec<Violation> {
-    let mut receiver = EmptyValuesReceiver::new(&cfg);
+    let mut receiver = EmptyValuesReceiver::new(&cfg, input.text().as_bytes());
     for (event, span) in input.event_iter() {
         receiver.on_event(event, span);
     }
@@ -121,21 +123,26 @@ fn empty_key_violations(
 
 struct EmptyValuesReceiver<'cfg> {
     config: &'cfg Config,
+    bytes: &'cfg [u8],
     walker: Walker<(), StructureStyle>,
     diagnostics: Vec<Violation>,
     previous: Span,
     /// The spans of the event before each empty key and of the key.
     empty_keys: Vec<(Span, Span)>,
+    /// The byte after the latest `{{ … }}` template.
+    template_end: usize,
 }
 
 impl<'cfg> EmptyValuesReceiver<'cfg> {
-    fn new(config: &'cfg Config) -> Self {
+    fn new(config: &'cfg Config, bytes: &'cfg [u8]) -> Self {
         Self {
             config,
+            bytes,
             walker: Walker::new(),
             diagnostics: Vec::new(),
             previous: Span::default(),
             empty_keys: Vec::new(),
+            template_end: 0,
         }
     }
 
@@ -150,7 +157,7 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
             }
             return;
         }
-        if tagged {
+        if tagged || marker_byte_offset(span.start).get() < self.template_end {
             return;
         }
         let mapping = self.walker.current_mapping_mut().is_some();
@@ -183,6 +190,10 @@ impl SpannedEventReceiver<'_> for EmptyValuesReceiver<'_> {
     fn on_event(&mut self, event: Event<'_>, span: Span) {
         match event {
             Event::MappingStart(style, _, _) => {
+                let start = marker_byte_offset(span.start).get();
+                if let Some(end) = template_double_curly_end(self.bytes, start) {
+                    self.template_end = end;
+                }
                 // Implicit mappings in flow sequences keep the legacy block-mapping diagnostic.
                 let style = if style == StructureStyle::Flow && span.is_empty() {
                     StructureStyle::Block

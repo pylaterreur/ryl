@@ -152,6 +152,8 @@ summarize user-visible changes from the tagged commits and published release rec
   value is an empty string. The finding was on the line below it.
 - `empty-values` no longer reports a value that is only a tag, such as `!remove` or
   `!!python/name:foo.bar`, since the tag says what the value is.
+- `empty-values` no longer reports an unquoted `{{ … }}` template, which `braces` and
+  `commas` already skip.
 - `key-ordering --fix` sorts entries around a value that ends in a bare `:`.
   ([#1027](https://github.com/owenlamont/ryl/issues/1027))
 - More than 1,024 consecutive comment lines before a nested block no longer make a valid

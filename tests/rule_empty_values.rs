@@ -154,6 +154,23 @@ fn accepts_a_value_that_is_only_a_tag() {
 }
 
 #[test]
+fn accepts_an_unquoted_template() {
+    let cfg = resolve_config("rules:\n  empty-values: enable\n");
+    for (yaml, columns) in [
+        ("a: {{ é }}\n", &[][..]),
+        ("- {{ pin('é', max='x') }}\n", &[]),
+        ("{{ a }}: 1\n", &[]),
+        ("a: [{{ b }}, {c}]\n", &[17]),
+        ("a: {{ b }, c}\nd: 1\n", &[10, 11, 14]),
+        ("a: {{ b: }}\n", &[9, 12]),
+    ] {
+        let hits = empty_values::check(yaml, &cfg);
+        let found: Vec<_> = hits.iter().map(|hit| hit.column).collect();
+        assert_eq!(found, columns, "{yaml:?}");
+    }
+}
+
+#[test]
 fn accepts_a_block_scalar_without_content() {
     let cfg = resolve_config("rules:\n  empty-values: enable\n");
     for yaml in [
