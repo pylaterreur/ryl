@@ -73,7 +73,7 @@ pub(crate) fn check_with_analysis(
     for (event, span) in input.event_iter() {
         receiver.on_event(event, span);
     }
-    // A tagged/anchored empty value (e.g. `a: !!str`) is an implicit scalar
+    // An anchored empty value (e.g. `a: &x`) is an implicit scalar
     // that the parser positions at a virtual spot which can fall past the document;
     // keep the report on a real position.
     let mut diagnostics = receiver.diagnostics;
@@ -139,7 +139,7 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
         }
     }
 
-    fn handle_scalar(&mut self, scalar: ScalarStyle, span: Span) {
+    fn handle_scalar(&mut self, scalar: ScalarStyle, tagged: bool, span: Span) {
         let key = self.walker.node().key_root();
         if scalar != ScalarStyle::Plain || !span.is_empty() {
             return;
@@ -148,6 +148,9 @@ impl<'cfg> EmptyValuesReceiver<'cfg> {
             if self.config.forbid_empty_keys {
                 self.empty_keys.push((self.previous, span));
             }
+            return;
+        }
+        if tagged {
             return;
         }
         let mapping = self.walker.current_mapping_mut().is_some();
@@ -194,8 +197,8 @@ impl SpannedEventReceiver<'_> for EmptyValuesReceiver<'_> {
             Event::MappingEnd | Event::SequenceEnd => {
                 self.walker.exit_container();
             }
-            Event::Scalar(_, style, _, _) => {
-                self.handle_scalar(style, span);
+            Event::Scalar(_, style, _, tag) => {
+                self.handle_scalar(style, tag.is_some(), span);
             }
             Event::Alias(_) => {
                 self.walker.node();

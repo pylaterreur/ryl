@@ -108,7 +108,7 @@ fn ignores_flow_sequences() {
 #[test]
 fn ignores_empty_nodes_outside_mappings_and_block_sequences() {
     let cfg = resolve_config("rules:\n  empty-values: enable\n");
-    for yaml in ["---\n---\na: 1\n", "[!!str , a]\n"] {
+    for yaml in ["---\n---\na: 1\n", "[&x , a]\n"] {
         assert_eq!(empty_values::check(yaml, &cfg), [], "{yaml}");
     }
 }
@@ -122,22 +122,35 @@ fn handles_alias_nodes() {
 }
 
 #[test]
-fn reports_tagged_empty_value_at_eof_in_bounds() {
-    // `a: !!str` is a tagged but empty value with no trailing newline, so the report
-    // must land on the only real line (found by the property-check fuzzer once it
-    // began synthesizing tags). The column follows the untagged `a:` convention of
-    // pointing where the value would go, here past the tag.
-    let yaml = "a: !!str";
+fn reports_anchored_empty_value_at_eof_in_bounds() {
+    // `a: &x` is an anchored but empty value with no trailing newline, so the report
+    // must land on the only real line. The column follows the plain `a:` convention of
+    // pointing where the value would go, here past the anchor.
+    let yaml = "a: &x";
     let cfg = resolve_config("rules:\n  empty-values: enable\n");
     let hits = empty_values::check(yaml, &cfg);
     assert_eq!(
         hits,
         vec![Violation {
             line: 1,
-            column: 9,
+            column: 6,
             message: "empty value in block mapping".to_string(),
         }]
     );
+}
+
+#[test]
+fn accepts_a_value_that_is_only_a_tag() {
+    let cfg = resolve_config("rules:\n  empty-values: enable\n");
+    for yaml in [
+        "a: !!python/name:foo.bar\nb: !remove\n",
+        "a: !!str",
+        "a: &x !remove\nb: !remove &y\n",
+        "- !remove\n- 1\n",
+        "{a: !remove , b: 1}\n",
+    ] {
+        assert_eq!(empty_values::check(yaml, &cfg), [], "{yaml:?}");
+    }
 }
 
 #[test]

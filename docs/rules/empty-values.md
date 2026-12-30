@@ -3,8 +3,9 @@
 ## What this rule does
 
 Reports keys whose value is missing (empty), separately for block
-mappings, flow mappings, and block sequences. With `forbid-empty-keys`, also
-reports mapping entries that have no key.
+mappings, flow mappings, and block sequences. A value that is only a tag, such as
+`!remove` or `!!python/name:foo.bar`, is not empty; one that is only an anchor is. With
+`forbid-empty-keys`, also reports mapping entries that have no key.
 
 ## Why this matters
 
@@ -44,6 +45,7 @@ only a tag or an anchor counts as empty; `""`, `~`, `null` and an alias do not.
 ---
 some-key: value
 explicit-null: null
+tag-only: !remove
 ```
 
 ### :x: Reported (with `forbid-in-block-mappings: true`)
